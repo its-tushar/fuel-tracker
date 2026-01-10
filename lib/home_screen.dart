@@ -20,6 +20,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _daysSinceLastRefuel = "N/A";
   String _lastMileage = "N/A";
+  // Page controller and index for mileage PageView indicator
+  late final PageController _mileagePageController;
+  int _mileagePageIndex = 0;
 
   final String _carImageUrl =
       'https://cdni.autocarindia.com/Utils/ImageResizer.ashx?n=https://cdni.autocarindia.com/ExtraImages/20230904011632_Nexon_facelift_front.jpg&w=700&c=1';
@@ -27,8 +30,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _mileagePageController = PageController();
     _fetchData();
   }
+
+  @override
+  void dispose() {
+    _mileagePageController.dispose();
+    super.dispose();
+  }
+
+  // Shared analytics number font size so both tiles look consistent
+  static const double _analyticsNumberFontSize = 32.0;
 
   Future<void> _fetchData() async {
     try {
@@ -120,13 +133,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           Expanded(
-                            flex: 4,
+                            flex: 1,
                             child: _buildSummaryCard("Last Refueling",
                                 _daysSinceLastRefuel, Icons.access_time_filled),
                           ),
                           const SizedBox(width: 15),
                           Expanded(
-                            flex: 5,
+                            flex: 1,
                             child: _buildMileageCard(
                                 _lastMileage, Icons.speed_rounded),
                           ),
@@ -218,15 +231,11 @@ class _HomeScreenState extends State<HomeScreen> {
           Positioned(
             right: 0,
             bottom: 0,
-            child: Image.network(
-              _carImageUrl,
+            child: Image.asset(
+              'assets/images/car.png',
               height: 160,
               width: 220,
               fit: BoxFit.contain,
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) return child;
-                return const SizedBox(height: 160, width: 220);
-              },
               errorBuilder: (context, error, stackTrace) {
                 return Icon(Icons.broken_image,
                     size: 80, color: kSubTextColor.withOpacity(0.3));
@@ -308,47 +317,53 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    return CustomCard(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: kSubTextColor, size: 18),
-              const SizedBox(width: 8),
-              Text(title,
-                  style: const TextStyle(
-                      color: kSubTextColor,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return SizedBox(
+      height: 140,
+      child: CustomCard(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(mainText,
+                Icon(icon, color: kSubTextColor, size: 18),
+                const SizedBox(width: 8),
+                Text(title,
                     style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w800,
-                        color: kTextColor,
-                        height: 1.0)),
+                        color: kSubTextColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(mainText,
+                      style: TextStyle(
+                          fontSize: _analyticsNumberFontSize,
+                          fontWeight: FontWeight.w800,
+                          color: kTextColor,
+                          height: 1.0)),
+                ),
                 if (subText.isNotEmpty) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(width: 4),
                   Text(subText,
                       style: const TextStyle(
-                          color: kSubTextColor, // CHANGED: Same color as label
+                          color: kSubTextColor,
                           fontSize: 14,
                           fontWeight: FontWeight.w600)),
                 ]
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -387,81 +402,116 @@ class _HomeScreenState extends State<HomeScreen> {
       mileageNum = value;
     }
 
-    return CustomCard(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: kSubTextColor, size: 18),
-              const SizedBox(width: 8),
-              const Text('Last Mileage',
-                  style: TextStyle(
-                      color: kSubTextColor,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500)),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
+    return SizedBox(
+      height: 140,
+      child: CustomCard(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                // Mileage and Unit side-by-side
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(mileageNum,
-                          style: const TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: kTextColor,
-                              height: 1.0)),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(mileageUnit,
-                        style: const TextStyle(
-                            color: kSubTextColor, // CHANGED: Grey color
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600)),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                // Cost part centered below
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text("₹$rupeesNum",
-                          style: const TextStyle(
-                              fontSize: 32, // CHANGED: Increased font size
-                              fontWeight:
-                                  FontWeight.w800, // CHANGED: Increased weight
-                              color: kTextColor,
-                              height: 1.0)),
-                    ),
-                    const SizedBox(width: 4),
-                    // CHANGED: Fixed double slash issue
-                    Text(rupeesUnit,
-                        style: const TextStyle(
-                            color: kSubTextColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500)),
-                  ],
-                ),
+                Icon(icon, color: kSubTextColor, size: 18),
+                const SizedBox(width: 8),
+                const Text('Last Mileage',
+                    style: TextStyle(
+                        color: kSubTextColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500)),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Center(
+              child: SizedBox(
+                // Fixed height so PageView displays nicely inside the card
+                height: 84,
+                child: PageView(
+                  controller: _mileagePageController,
+                  onPageChanged: (idx) => setState(() => _mileagePageIndex = idx),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    // Page 1: Mileage
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(mileageNum,
+                                  style: TextStyle(
+                                      fontSize: _analyticsNumberFontSize,
+                                      fontWeight: FontWeight.w800,
+                                      color: kTextColor,
+                                      height: 1.0)),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(mileageUnit,
+                                style: const TextStyle(
+                                    color: kSubTextColor,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ],
+                    ),
+                    // Page 2: Cost
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text("₹$rupeesNum",
+                                  style: TextStyle(
+                                      fontSize: _analyticsNumberFontSize,
+                                      fontWeight: FontWeight.w800,
+                                      color: kTextColor,
+                                      height: 1.0)),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(rupeesUnit,
+                                style: const TextStyle(
+                                    color: kSubTextColor,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Page indicator dots
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(2, (i) {
+                final bool active = _mileagePageIndex == i;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: active ? 10 : 8,
+                  height: active ? 10 : 8,
+                  decoration: BoxDecoration(
+                    color: active ? kPrimaryColor : kSubTextColor.withOpacity(0.5),
+                    shape: BoxShape.circle,
+                  ),
+                );
+              }),
+            ),
+          ],
+        ),
       ),
     );
   }
