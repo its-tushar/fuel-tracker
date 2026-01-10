@@ -264,7 +264,7 @@ class CustomBottomNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 36),
       height: 86,
       decoration: BoxDecoration(
         color: kCardColor,

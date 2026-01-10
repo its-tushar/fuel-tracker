@@ -150,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                       // --- QUICK ACTION BANNER ---
                       _buildQuickActionBanner(),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 64),
                     ],
                   ),
                 ),
@@ -161,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHeroVehicleCard() {
     return SizedBox(
-      height: 200,
+      height: 240,
       width: double.infinity,
       child: Stack(
         children: [
@@ -197,44 +197,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           Positioned(
-            top: 30,
-            left: 25,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // CHANGED: Removed "My Vehicle" text
-                const Text("Tata Nexon",
-                    style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                        color: kTextColor,
-                        letterSpacing: 0.5)),
-                const SizedBox(height: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: kPrimaryColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: kPrimaryColor.withOpacity(0.3), width: 1),
-                  ),
-                  child: const Text("HR35W0241",
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: kPrimaryColor)),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 0,
+            left: -32,
+            top: -56,
             child: Image.asset(
-              'assets/images/car.png',
-              height: 160,
-              width: 220,
+              'assets/images/updated_image.png',
+              height: 340,
+              width: 420,
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) {
                 return Icon(Icons.broken_image,
@@ -322,6 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: CustomCard(
         padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Row(
@@ -336,7 +305,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontWeight: FontWeight.w500)),
               ],
             ),
-            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
@@ -427,7 +395,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 84,
                 child: PageView(
                   controller: _mileagePageController,
-                  onPageChanged: (idx) => setState(() => _mileagePageIndex = idx),
+                  onPageChanged: (idx) =>
+                      setState(() => _mileagePageIndex = idx),
                   scrollDirection: Axis.horizontal,
                   children: [
                     // Page 1: Mileage
@@ -504,7 +473,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: active ? 10 : 8,
                   height: active ? 10 : 8,
                   decoration: BoxDecoration(
-                    color: active ? kPrimaryColor : kSubTextColor.withOpacity(0.5),
+                    color:
+                        active ? kPrimaryColor : kSubTextColor.withOpacity(0.5),
                     shape: BoxShape.circle,
                   ),
                 );

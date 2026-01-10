@@ -2,7 +2,7 @@
     <!-- Allow network access for downloading images and API calls -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="fuel_tracker"
+        android:label="Fuel Tracker"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
