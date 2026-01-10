@@ -161,41 +161,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHeroVehicleCard() {
     return SizedBox(
-      height: 240,
+      height: 260,
       width: double.infinity,
       child: Stack(
         children: [
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(25),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    kCardColor,
-                    kCardColor.withOpacity(0.7),
-                  ],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.2),
-                    blurRadius: 15,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            right: -20,
-            top: -20,
-            child: Icon(
-              Icons.directions_car_filled_outlined,
-              size: 150,
-              color: Colors.white.withOpacity(0.03),
-            ),
-          ),
+          // Tile/background removed so only the image (and icon decoration) shows.
+          // Decorative background icon removed; only car image remains.
           Positioned(
             left: -32,
             top: -56,
