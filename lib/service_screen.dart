@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'custom_widgets.dart';
@@ -355,55 +356,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
                 _exportRecords('csv', null);
               },
             ),
-            const Divider(color: kSubTextColor),
-            const Text('Or choose a destination folder:',
-                style: TextStyle(color: kSubTextColor, fontSize: 12)),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.folder),
-                    label: const Text('Downloads'),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: kPrimaryColor),
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _showFormatAndExport('/storage/emulated/0/Download');
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showFormatAndExport(String destinationPath) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kCardColor,
-        title: const Text('Select Format', style: TextStyle(color: kTextColor)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('JSON', style: TextStyle(color: kTextColor)),
-              onTap: () {
-                Navigator.pop(ctx);
-                _exportRecords('json', destinationPath);
-              },
-            ),
-            ListTile(
-              title: const Text('CSV', style: TextStyle(color: kTextColor)),
-              onTap: () {
-                Navigator.pop(ctx);
-                _exportRecords('csv', destinationPath);
-              },
-            ),
           ],
         ),
       ),
@@ -412,13 +364,20 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
   Future<void> _exportRecords(String format, String? customDir) async {
     try {
+      String? targetDir = customDir;
+
+      if (targetDir == null) {
+        targetDir = await FilePicker.platform.getDirectoryPath();
+        if (targetDir == null) return;
+      }
+
       String? path;
       if (format == 'json') {
-        path =
-            await _apiService.exportServiceRecordsAsJson(customDir: customDir);
+        path = await _apiService.exportServiceRecordsAsJson(
+            customDir: targetDir);
       } else {
-        path =
-            await _apiService.exportServiceRecordsAsCsv(customDir: customDir);
+        path = await _apiService.exportServiceRecordsAsCsv(
+            customDir: targetDir);
       }
 
       if (mounted) {

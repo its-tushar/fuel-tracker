@@ -50,6 +50,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _authService = AuthService();
@@ -58,6 +59,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -72,6 +74,7 @@ class _AuthScreenState extends State<AuthScreen> {
         await _authService.signUp(
           email: _emailController.text,
           password: _passwordController.text,
+          name: _nameController.text,
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -131,6 +134,21 @@ class _AuthScreenState extends State<AuthScreen> {
                       style: const TextStyle(color: kSubTextColor, fontSize: 15),
                     ),
                     const SizedBox(height: 32),
+                    if (_isSignUp) ...[
+                      _buildTextField(
+                        controller: _nameController,
+                        label: 'Full Name',
+                        icon: Icons.person_outline,
+                        keyboardType: TextInputType.name,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Enter your name';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     _buildTextField(
                       controller: _emailController,
                       label: 'Email',

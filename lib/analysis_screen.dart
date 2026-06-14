@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'custom_widgets.dart';
@@ -404,24 +405,29 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 
   Future<void> _handleExport(String type) async {
     try {
+      final String? targetDir = await FilePicker.platform.getDirectoryPath();
+      if (targetDir == null) return;
+
       String? path;
       String message;
 
       switch (type) {
         case 'fuel_json':
-          path = await _apiService.exportFuelLogsAsJson();
+          path = await _apiService.exportFuelLogsAsJson(customDir: targetDir);
           message = 'Fuel logs exported to:\n$path';
           break;
         case 'fuel_csv':
-          path = await _apiService.exportFuelLogsAsCsv();
+          path = await _apiService.exportFuelLogsAsCsv(customDir: targetDir);
           message = 'Fuel logs exported to:\n$path';
           break;
         case 'service_json':
-          path = await _apiService.exportServiceRecordsAsJson();
+          path = await _apiService.exportServiceRecordsAsJson(
+              customDir: targetDir);
           message = 'Service records exported to:\n$path';
           break;
         case 'service_csv':
-          path = await _apiService.exportServiceRecordsAsCsv();
+          path = await _apiService.exportServiceRecordsAsCsv(
+              customDir: targetDir);
           message = 'Service records exported to:\n$path';
           break;
         default:

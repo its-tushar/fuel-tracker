@@ -145,12 +145,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                              "Welcome, ${_authService.currentUser?.email ?? 'Driver'}",
-                              style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w500,
-                                  color: kSubTextColor)),
+                          GestureDetector(
+                            onTap: _showUpdateNameDialog,
+                            child: Text(
+                                "Welcome, ${_authService.displayName}",
+                                style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w500,
+                                    color: kSubTextColor)),
+                          ),
                           IconButton(
                             onPressed: _confirmSignOut,
                             icon: const Icon(Icons.settings_outlined,
@@ -510,6 +513,52 @@ class _HomeScreenState extends State<HomeScreen> {
               content: Text('Refueling logged successfully!'),
               backgroundColor: Colors.green),
         );
+      }
+    }
+  }
+
+  void _showUpdateNameDialog() async {
+    final controller = TextEditingController(text: _authService.displayName);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCardColor,
+        title: const Text('Change Name', style: TextStyle(color: kTextColor)),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: const TextStyle(color: kTextColor),
+          decoration: const InputDecoration(
+            labelText: 'Your Name',
+            labelStyle: TextStyle(color: kSubTextColor),
+            focusedBorder: UnderlineInputBorder(
+              borderSide: BorderSide(color: kPrimaryColor),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel', style: TextStyle(color: kSubTextColor)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('Save', style: TextStyle(color: kPrimaryColor)),
+          ),
+        ],
+      ),
+    );
+
+    if (newName != null && newName.trim().isNotEmpty) {
+      try {
+        await _authService.updateDisplayName(newName);
+        setState(() {}); // Refresh to show new name
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to update name: $e'), backgroundColor: Colors.red),
+          );
+        }
       }
     }
   }

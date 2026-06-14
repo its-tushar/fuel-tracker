@@ -26,11 +26,25 @@ class AuthService {
   Future<void> signUp({
     required String email,
     required String password,
+    required String name,
   }) async {
     _ensureConfigured();
     await _client.auth.signUp(
       email: email.trim(),
       password: password,
+      data: {'display_name': name.trim()},
+    );
+  }
+
+  String get displayName {
+    final metadata = currentUser?.userMetadata;
+    return metadata?['display_name'] ?? currentUser?.email?.split('@')[0] ?? 'Driver';
+  }
+
+  Future<void> updateDisplayName(String name) async {
+    _ensureConfigured();
+    await _client.auth.updateUser(
+      UserAttributes(data: {'display_name': name.trim()}),
     );
   }
 

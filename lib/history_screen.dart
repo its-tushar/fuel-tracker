@@ -377,7 +377,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               trailing: const Icon(Icons.file_download, color: kPrimaryColor),
               onTap: () {
                 Navigator.pop(ctx);
-                _exportLogs('json', '/storage/emulated/0/Download');
+                _exportLogs('json', null);
               },
             ),
             ListTile(
@@ -386,7 +386,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               trailing: const Icon(Icons.file_download, color: kPrimaryColor),
               onTap: () {
                 Navigator.pop(ctx);
-                _exportLogs('csv', '/storage/emulated/0/Download');
+                _exportLogs('csv', null);
               },
             ),
           ],
@@ -397,22 +397,29 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _exportLogs(String format, String? customDir) async {
     try {
+      String? targetDir = customDir;
+
+      if (targetDir == null) {
+        targetDir = await FilePicker.platform.getDirectoryPath();
+        if (targetDir == null) return;
+      }
+
       String? path;
       final isService = _viewMode == 'service';
 
       if (isService) {
         if (format == 'json') {
           path = await _apiService.exportServiceRecordsAsJson(
-              customDir: customDir);
+              customDir: targetDir);
         } else {
           path =
-              await _apiService.exportServiceRecordsAsCsv(customDir: customDir);
+              await _apiService.exportServiceRecordsAsCsv(customDir: targetDir);
         }
       } else {
         if (format == 'json') {
-          path = await _apiService.exportFuelLogsAsJson(customDir: customDir);
+          path = await _apiService.exportFuelLogsAsJson(customDir: targetDir);
         } else {
-          path = await _apiService.exportFuelLogsAsCsv(customDir: customDir);
+          path = await _apiService.exportFuelLogsAsCsv(customDir: targetDir);
         }
       }
 
