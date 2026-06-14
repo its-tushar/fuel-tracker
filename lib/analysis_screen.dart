@@ -41,6 +41,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       logs.sort((a, b) => a.odometer.compareTo(b.odometer));
       for (int i = 0; i < logs.length; i++) {
         logs[i] = FuelLog(
+          id: logs[i].id,
+          userId: logs[i].userId,
           date: logs[i].date,
           odometer: logs[i].odometer,
           liters: logs[i].liters,
@@ -48,6 +50,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           isFull: logs[i].isFull,
           tag: logs[i].tag,
           index: i,
+          createdAt: logs[i].createdAt,
+          updatedAt: logs[i].updatedAt,
         );
       }
 

@@ -3,6 +3,7 @@ import 'custom_widgets.dart';
 import 'transaction_model.dart';
 import 'api_service.dart';
 import 'log_refueling_screen.dart';
+import 'auth_service.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onNavigateToAnalysis;
@@ -15,6 +16,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final ApiService _apiService = ApiService();
+  final AuthService _authService = AuthService();
   List<FuelLog> _fuelLogs = [];
   bool _isLoading = true;
 
@@ -56,6 +58,41 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);
       debugPrint("Error fetching data: $e");
+    }
+  }
+
+  Future<void> _confirmSignOut() async {
+    final shouldSignOut = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCardColor,
+        title: const Text('Sign out', style: TextStyle(color: kTextColor)),
+        content: const Text(
+          'Your synced data will be available when you sign in again.',
+          style: TextStyle(color: kSubTextColor),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: kSubTextColor)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sign out', style: TextStyle(color: kPrimaryColor)),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldSignOut != true) return;
+    try {
+      await _authService.signOut();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sign out failed: $e'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
@@ -108,14 +145,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // CHANGED: Text to "Welcome, Tushar"
-                          const Text("Welcome, Tushar",
-                              style: TextStyle(
+                          Text(
+                              "Welcome, ${_authService.currentUser?.email ?? 'Driver'}",
+                              style: const TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w500,
                                   color: kSubTextColor)),
                           IconButton(
-                            onPressed: () {},
+                            onPressed: _confirmSignOut,
                             icon: const Icon(Icons.settings_outlined,
                                 color: kTextColor),
                           ),

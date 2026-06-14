@@ -37,11 +37,12 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   intl: ^0.20.2
-  # Replaced Hive with sembast (pure-Dart file DB)
-  sembast: ^3.8.2
+  # File export/import support
   path: ^1.9.0
   file_picker: ^8.0.0
   csv: ^6.0.0
+  supabase_flutter: ^2.14.2
+  uuid: ^4.5.3
 
 dev_dependencies:
   flutter_test:

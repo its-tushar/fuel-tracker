@@ -34,7 +34,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final record = _serviceRecords[actualIndex];
 
     return Dismissible(
-      key: Key(record.date.toIso8601String()),
+      key: Key(record.id),
       direction: DismissDirection.endToStart,
       confirmDismiss: (_) async {
         final confirm = await showDialog<bool>(
@@ -155,6 +155,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
         logs.sort((a, b) => a.odometer.compareTo(b.odometer));
         for (int i = 0; i < logs.length; i++) {
           logs[i] = FuelLog(
+            id: logs[i].id,
+            userId: logs[i].userId,
             date: logs[i].date,
             odometer: logs[i].odometer,
             liters: logs[i].liters,
@@ -162,6 +164,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
             isFull: logs[i].isFull,
             tag: logs[i].tag,
             index: i,
+            createdAt: logs[i].createdAt,
+            updatedAt: logs[i].updatedAt,
           );
         }
         // keep ascending order (oldest first)
@@ -175,10 +179,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
         records.sort((a, b) => a.odometer.compareTo(b.odometer));
         for (int i = 0; i < records.length; i++) {
           records[i] = ServiceRecord(
+            id: records[i].id,
+            userId: records[i].userId,
             date: records[i].date,
             odometer: records[i].odometer,
             cost: records[i].cost,
             index: i,
+            createdAt: records[i].createdAt,
+            updatedAt: records[i].updatedAt,
           );
         }
         setState(() {
@@ -549,7 +557,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
 
     return Dismissible(
-      key: Key(log.date.toIso8601String()),
+      key: Key(log.id),
       direction: DismissDirection.endToStart,
       confirmDismiss: (_) async {
         final confirm = await showDialog<bool>(
@@ -765,12 +773,17 @@ class __EditLogDialogState extends State<_EditLogDialog> {
   void _save() {
     try {
       final updatedLog = FuelLog(
+        id: widget.log.id,
+        userId: widget.log.userId,
         date: DateTime.parse(_dateController.text),
         odometer: int.parse(_odometerController.text),
         liters: double.parse(_litersController.text),
         cost: double.parse(_costController.text),
         isFull: _isFullTank,
         tag: _tagController.text.isEmpty ? null : _tagController.text,
+        index: widget.log.index,
+        createdAt: widget.log.createdAt,
+        updatedAt: DateTime.now().toUtc(),
       );
       Navigator.pop(context, updatedLog);
     } catch (e) {
@@ -921,10 +934,14 @@ class _EditServiceRecordDialogState extends State<_EditServiceRecordDialog> {
     try {
       final date = DateFormat('yyyy-MM-dd').parse(_dateController.text);
       final record = ServiceRecord(
+        id: widget.record.id,
+        userId: widget.record.userId,
         date: date,
         odometer: int.parse(_odometerController.text),
         cost: double.parse(_costController.text),
         index: widget.record.index,
+        createdAt: widget.record.createdAt,
+        updatedAt: DateTime.now().toUtc(),
       );
       Navigator.pop(context, record);
     } catch (e) {

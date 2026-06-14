@@ -38,10 +38,14 @@ class _ServiceScreenState extends State<ServiceScreen> {
       // Assign indexes based on odometer reading
       for (int i = 0; i < records.length; i++) {
         records[i] = ServiceRecord(
+          id: records[i].id,
+          userId: records[i].userId,
           date: records[i].date,
           odometer: records[i].odometer,
           cost: records[i].cost,
           index: i,
+          createdAt: records[i].createdAt,
+          updatedAt: records[i].updatedAt,
         );
       }
 
@@ -440,7 +444,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
   Widget _buildRecordCard(ServiceRecord record, int index) {
     return Dismissible(
-      key: Key(record.date.toIso8601String()),
+      key: Key(record.id),
       direction: DismissDirection.endToStart,
       confirmDismiss: (_) async {
         final confirm = await showDialog<bool>(
@@ -771,9 +775,14 @@ class __EditServiceDialogState extends State<_EditServiceDialog> {
   void _save() {
     try {
       final record = ServiceRecord(
+        id: widget.record.id,
+        userId: widget.record.userId,
         date: DateTime.parse(_dateController.text),
         odometer: int.parse(_odometerController.text),
         cost: double.parse(_costController.text),
+        index: widget.record.index,
+        createdAt: widget.record.createdAt,
+        updatedAt: DateTime.now().toUtc(),
       );
       Navigator.pop(context, record);
     } catch (e) {

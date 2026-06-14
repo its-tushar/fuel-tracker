@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'app_config.dart';
+import 'auth_gate.dart';
 import 'home_screen.dart';
 import 'analysis_screen.dart';
 import 'history_screen.dart';
@@ -8,6 +12,12 @@ import 'log_refueling_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (AppConfig.hasSupabaseConfig) {
+    await Supabase.initialize(
+      url: AppConfig.supabaseUrl,
+      publishableKey: AppConfig.supabasePublishableKey,
+    );
+  }
   runApp(const FuelTrackerApp());
 }
 
@@ -32,7 +42,7 @@ class FuelTrackerApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      home: const MainNavigationWrapper(),
+      home: const AuthGate(child: MainNavigationWrapper()),
     );
   }
 }
