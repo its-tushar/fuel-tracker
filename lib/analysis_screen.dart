@@ -31,6 +31,18 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   void initState() {
     super.initState();
     _fetchAndProcessData();
+    // Refresh when a fuel log is added/edited/deleted from any other screen.
+    fuelLogsVersion.addListener(_onExternalChange);
+  }
+
+  @override
+  void dispose() {
+    fuelLogsVersion.removeListener(_onExternalChange);
+    super.dispose();
+  }
+
+  void _onExternalChange() {
+    if (mounted) _fetchAndProcessData();
   }
 
   Future<void> _fetchAndProcessData({bool showSnackbar = false}) async {
@@ -41,66 +53,25 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       // 2. Sort by odometer and assign indexes
       logs.sort((a, b) => a.odometer.compareTo(b.odometer));
       for (int i = 0; i < logs.length; i++) {
-        logs[i] = FuelLog(
-          id: logs[i].id,
-          userId: logs[i].userId,
-          date: logs[i].date,
-          odometer: logs[i].odometer,
-          liters: logs[i].liters,
-          cost: logs[i].cost,
-          isFull: logs[i].isFull,
-          tag: logs[i].tag,
-          index: i,
-          createdAt: logs[i].createdAt,
-          updatedAt: logs[i].updatedAt,
-        );
+        logs[i] = logs[i].copyWith(index: i);
       }
 
       // 3. Sort by index for calculations
       logs.sort((a, b) => a.index.compareTo(b.index));
 
-      // 4. If we have data, use the latest year present to aggregate monthly/quarterly
-      if (logs.isNotEmpty) {
-        final latestYear = logs.last.date.year;
-        _calculateMonthlySpend(logs, year: latestYear);
-        _calculateQuarterlyDriven(logs, year: latestYear);
-        _calculateMileage(logs);
-        _calculateTotalFuelSpent(logs);
+      // 4. Recompute every chart from the current data -- including the
+      // true empty state (all zeros) when the user has no logs yet, rather
+      // than leaving stale or fabricated values on screen.
+      _calculateMonthlySpend(logs);
+      _calculateQuarterlyDriven(logs);
+      _calculateMileage(logs);
+      _calculateTotalFuelSpent(logs);
 
-        if (showSnackbar && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text('Loaded ${logs.length} logs for $latestYear')));
-        }
-      } else {
-        // No data available from API — provide demo/sample data so charts are visible
-        _monthlySpendData = [
-          150,
-          140,
-          160,
-          150,
-          140,
-          150,
-          160,
-          150,
-          140,
-          150,
-          140,
-          150
-        ];
-        _quarterlyDrivenData = [2500, 2800, 3000, 3100];
-        _recentMileageData = [15.0, 14.8, 15.2, 14.5, 15.0];
-        _recentMileageLabels = [
-          'R1\n15.0',
-          'R2\n14.8',
-          'R3\n15.2',
-          'R4\n14.5',
-          'R5\n15.0'
-        ];
-
-        if (showSnackbar && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('No logs found in the API')));
-        }
+      if (showSnackbar && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(logs.isEmpty
+                ? 'No logs found yet'
+                : 'Loaded ${logs.length} logs')));
       }
 
       if (mounted) {
@@ -115,7 +86,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     }
   }
 
-  void _calculateMonthlySpend(List<FuelLog> logs, {int? year}) {
+  void _calculateMonthlySpend(List<FuelLog> logs) {
     // Get current date and calculate 6 months ago
     final now = DateTime.now();
     final sixMonthsAgo = DateTime(now.year, now.month - 6, now.day);
@@ -148,9 +119,13 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     _monthLabels = monthLabels;
   }
 
-  void _calculateQuarterlyDriven(List<FuelLog> logs, {int? year}) {
+  void _calculateQuarterlyDriven(List<FuelLog> logs) {
     var driven = List.filled(4, 0.0);
-    final int targetYear = year ?? logs.last.date.year;
+    if (logs.isEmpty) {
+      _quarterlyDrivenData = driven;
+      return;
+    }
+    final int targetYear = logs.last.date.year;
 
     // We need at least 2 logs to calculate distance
     for (int i = 1; i < logs.length; i++) {

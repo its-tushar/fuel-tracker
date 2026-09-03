@@ -28,6 +28,19 @@ class _ServiceScreenState extends State<ServiceScreen> {
   void initState() {
     super.initState();
     _loadRecords();
+    // Refresh when a service record is added/edited/deleted from another
+    // screen (e.g. edited via History), not just from this screen's own FAB.
+    serviceRecordsVersion.addListener(_onExternalChange);
+  }
+
+  @override
+  void dispose() {
+    serviceRecordsVersion.removeListener(_onExternalChange);
+    super.dispose();
+  }
+
+  void _onExternalChange() {
+    if (mounted) _loadRecords();
   }
 
   Future<void> _loadRecords() async {
@@ -38,16 +51,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
       // Assign indexes based on odometer reading
       for (int i = 0; i < records.length; i++) {
-        records[i] = ServiceRecord(
-          id: records[i].id,
-          userId: records[i].userId,
-          date: records[i].date,
-          odometer: records[i].odometer,
-          cost: records[i].cost,
-          index: i,
-          createdAt: records[i].createdAt,
-          updatedAt: records[i].updatedAt,
-        );
+        records[i] = records[i].copyWith(index: i);
       }
 
       // Sort by index (which represents chronological order by odometer)
@@ -106,35 +110,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
     }
   }
 
-  Future<void> _editRecord(ServiceRecord record, int index) async {
-    final result = await showDialog<ServiceRecord>(
-      context: context,
-      builder: (ctx) => _EditServiceDialog(record: record),
-    );
-
-    if (result != null) {
-      try {
-        await _apiService.updateServiceRecord(result);
-        setState(() => _records[index] = result);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Service record updated'),
-                backgroundColor: Colors.green),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-                content: Text('Error updating record: $e'),
-                backgroundColor: Colors.red),
-          );
-        }
-      }
-    }
-  }
-
   Future<void> _onRefresh() async {
     await _loadRecords();
   }
@@ -184,10 +159,12 @@ class _ServiceScreenState extends State<ServiceScreen> {
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh, color: Colors.white),
             onPressed: _onRefresh,
           ),
           IconButton(
+            tooltip: 'Export',
             icon: const Icon(Icons.download, color: Colors.white),
             onPressed: _showExportOptions,
           ),
@@ -196,6 +173,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
       floatingActionButton: FloatingActionButton(
         onPressed: _openAddSheet,
         backgroundColor: kPrimaryColor,
+        tooltip: 'Add service record',
         child: const Icon(Icons.add, color: Colors.white),
       ),
       body: _isLoading
@@ -401,116 +379,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
     }
   }
 
-  Widget _buildRecordCard(ServiceRecord record, int index) {
-    return Dismissible(
-      key: Key(record.id),
-      direction: DismissDirection.endToStart,
-      confirmDismiss: (_) async {
-        final confirm = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: kCardColor,
-            title: const Text('Delete Service Record',
-                style: TextStyle(color: kTextColor)),
-            content: const Text(
-                'Are you sure you want to delete this service record?',
-                style: TextStyle(color: kSubTextColor)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel',
-                    style: TextStyle(color: kSubTextColor)),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child:
-                    const Text('Delete', style: TextStyle(color: Colors.red)),
-              ),
-            ],
-          ),
-        );
-        if (confirm == true) {
-          try {
-            await _apiService.deleteServiceRecord(_records[index]);
-            if (mounted) {
-              setState(() => _records.removeAt(index));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                    content: Text('Service record deleted'),
-                    backgroundColor: Colors.green),
-              );
-            }
-            return true;
-          } catch (e) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                    content: Text('Error deleting record: $e'),
-                    backgroundColor: Colors.red),
-              );
-            }
-            return false;
-          }
-        }
-        return false;
-      },
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: Colors.red,
-          borderRadius: BorderRadius.circular(15),
-        ),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      child: GestureDetector(
-        onTap: () => _editRecord(record, index),
-        child: CustomCard(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      DateFormat('EEE, MMM d, yyyy').format(record.date),
-                      style: const TextStyle(
-                          color: kTextColor,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Odometer: ${record.odometer} km',
-                            style: const TextStyle(
-                                color: kSubTextColor, fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Cost: Rs ${record.cost.toStringAsFixed(0)}',
-                      style: const TextStyle(
-                          color: kPrimaryColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.edit, color: kPrimaryColor, size: 20),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _AddServiceDialog extends StatefulWidget {
@@ -572,10 +440,15 @@ class __AddServiceDialogState extends State<_AddServiceDialog> {
 
   void _save() {
     try {
+      final odometer = int.parse(_odometerController.text);
+      final cost = double.parse(_costController.text);
+      if (odometer < 0) throw const FormatException('Odometer cannot be negative');
+      if (cost < 0) throw const FormatException('Cost cannot be negative');
+
       final record = ServiceRecord(
         date: _selectedDate,
-        odometer: int.parse(_odometerController.text),
-        cost: double.parse(_costController.text),
+        odometer: odometer,
+        cost: cost,
       );
       Navigator.pop(context, record);
     } catch (e) {
@@ -694,127 +567,6 @@ class __AddServiceDialogState extends State<_AddServiceDialog> {
         contentPadding:
             const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
       ),
-    );
-  }
-}
-
-class _EditServiceDialog extends StatefulWidget {
-  final ServiceRecord record;
-
-  const _EditServiceDialog({required this.record});
-
-  @override
-  State<_EditServiceDialog> createState() => __EditServiceDialogState();
-}
-
-class __EditServiceDialogState extends State<_EditServiceDialog> {
-  late TextEditingController _dateController;
-  late TextEditingController _odometerController;
-  late TextEditingController _costController;
-
-  @override
-  void initState() {
-    super.initState();
-    _dateController = TextEditingController(
-        text: DateFormat('yyyy-MM-dd').format(widget.record.date));
-    _odometerController =
-        TextEditingController(text: widget.record.odometer.toString());
-    _costController =
-        TextEditingController(text: widget.record.cost.toStringAsFixed(0));
-  }
-
-  @override
-  void dispose() {
-    _dateController.dispose();
-    _odometerController.dispose();
-    _costController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    try {
-      final record = ServiceRecord(
-        id: widget.record.id,
-        userId: widget.record.userId,
-        date: DateTime.parse(_dateController.text),
-        odometer: int.parse(_odometerController.text),
-        cost: double.parse(_costController.text),
-        index: widget.record.index,
-        createdAt: widget.record.createdAt,
-        updatedAt: DateTime.now().toUtc(),
-      );
-      Navigator.pop(context, record);
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text('Invalid input: $e'), backgroundColor: Colors.red),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: kCardColor,
-      title: const Text('Edit Service Record',
-          style: TextStyle(color: kTextColor)),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _dateController,
-              style: const TextStyle(color: kTextColor),
-              decoration: InputDecoration(
-                labelText: 'Date (YYYY-MM-DD)',
-                labelStyle: const TextStyle(color: kSubTextColor),
-                filled: true,
-                fillColor: kBackgroundColor,
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _odometerController,
-              style: const TextStyle(color: kTextColor),
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Odometer (km)',
-                labelStyle: const TextStyle(color: kSubTextColor),
-                filled: true,
-                fillColor: kBackgroundColor,
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _costController,
-              style: const TextStyle(color: kTextColor),
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Cost (Rs)',
-                labelStyle: const TextStyle(color: kSubTextColor),
-                filled: true,
-                fillColor: kBackgroundColor,
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel', style: TextStyle(color: kSubTextColor)),
-        ),
-        TextButton(
-          onPressed: _save,
-          child: const Text('Save', style: TextStyle(color: kPrimaryColor)),
-        ),
-      ],
     );
   }
 }

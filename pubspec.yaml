@@ -67,7 +67,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - export/fuel_logs_export.json
     - assets/images/updated_image.png
 
   # To add assets to your application, add an assets section, like this:

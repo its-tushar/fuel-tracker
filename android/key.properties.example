@@ -1,0 +1,15 @@
+# Copy this file to android/key.properties and fill in real values, or set
+# these via CI secrets. android/key.properties is gitignored -- never commit
+# the real file or the keystore it points to.
+#
+# Generate a keystore first (run once, keep the .jks somewhere safe and
+# backed up -- losing it means you can never publish an update to this app
+# again under the same Play Store listing):
+#
+#   keytool -genkey -v -keystore ~/fuel-tracker-upload.jks -keyalg RSA \
+#     -keysize 2048 -validity 10000 -alias upload
+#
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=upload
+storeFile=/absolute/path/to/fuel-tracker-upload.jks

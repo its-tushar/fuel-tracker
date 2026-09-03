@@ -18,14 +18,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
   List<FuelLog> _logs = [];
   List<ServiceRecord> _serviceRecords = [];
   bool _isLoading = true;
+  bool _hasError = false;
   String _viewMode = 'fuel'; // 'fuel' or 'service'
 
   @override
   void initState() {
     super.initState();
     _loadData();
-    // Listen for changes so the list refreshes automatically when logs are added/updated/deleted
+    // Listen for changes so the list refreshes automatically when logs or
+    // service records are added/updated/deleted from any other screen.
     fuelLogsVersion.addListener(_onExternalChange);
+    serviceRecordsVersion.addListener(_onExternalChange);
   }
 
   Widget _buildServiceCard(int index) {
@@ -147,26 +150,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
     try {
       if (_viewMode == 'fuel') {
         final logs = await _apiService.getFuelLogs();
         // Sort by odometer ascending and assign index
         logs.sort((a, b) => a.odometer.compareTo(b.odometer));
         for (int i = 0; i < logs.length; i++) {
-          logs[i] = FuelLog(
-            id: logs[i].id,
-            userId: logs[i].userId,
-            date: logs[i].date,
-            odometer: logs[i].odometer,
-            liters: logs[i].liters,
-            cost: logs[i].cost,
-            isFull: logs[i].isFull,
-            tag: logs[i].tag,
-            index: i,
-            createdAt: logs[i].createdAt,
-            updatedAt: logs[i].updatedAt,
-          );
+          logs[i] = logs[i].copyWith(index: i);
         }
         // keep ascending order (oldest first)
         setState(() {
@@ -178,16 +172,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         // Sort by odometer ascending and assign index
         records.sort((a, b) => a.odometer.compareTo(b.odometer));
         for (int i = 0; i < records.length; i++) {
-          records[i] = ServiceRecord(
-            id: records[i].id,
-            userId: records[i].userId,
-            date: records[i].date,
-            odometer: records[i].odometer,
-            cost: records[i].cost,
-            index: i,
-            createdAt: records[i].createdAt,
-            updatedAt: records[i].updatedAt,
-          );
+          records[i] = records[i].copyWith(index: i);
         }
         setState(() {
           _serviceRecords = records;
@@ -195,7 +180,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
         });
       }
     } catch (e) {
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -209,6 +197,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   void dispose() {
     fuelLogsVersion.removeListener(_onExternalChange);
+    serviceRecordsVersion.removeListener(_onExternalChange);
     super.dispose();
   }
 
@@ -304,14 +293,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh, color: Colors.white),
             onPressed: _onRefresh,
           ),
           IconButton(
+            tooltip: 'Export',
             icon: const Icon(Icons.download, color: Colors.white),
             onPressed: _showExportOptions,
           ),
           IconButton(
+            tooltip: 'Import',
             icon: const Icon(Icons.upload, color: Colors.white),
             onPressed: _showImportOptions,
           ),
@@ -319,37 +311,74 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: kPrimaryColor))
-          : RefreshIndicator(
-              onRefresh: _onRefresh,
-              child: _viewMode == 'fuel'
-                  ? (_logs.isEmpty
-                      ? const Center(
-                          child: Text('No fuel logs yet',
-                              style: TextStyle(
-                                  color: kSubTextColor, fontSize: 16)),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _logs.length,
-                          itemBuilder: (ctx, index) {
-                            // display newest-first by mapping index
-                            return _buildLogCardIndex(index);
-                          },
-                        ))
-                  : (_serviceRecords.isEmpty
-                      ? const Center(
-                          child: Text('No service records yet',
-                              style: TextStyle(
-                                  color: kSubTextColor, fontSize: 16)),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _serviceRecords.length,
-                          itemBuilder: (ctx, index) {
-                            return _buildServiceCard(index);
-                          },
-                        )),
+          : _hasError
+              ? _buildErrorState()
+              : RefreshIndicator(
+                  onRefresh: _onRefresh,
+                  child: _viewMode == 'fuel'
+                      ? (_logs.isEmpty
+                          ? const Center(
+                              child: Text('No fuel logs yet',
+                                  style: TextStyle(
+                                      color: kSubTextColor, fontSize: 16)),
+                            )
+                          : ListView.builder(
+                              padding: const EdgeInsets.all(16),
+                              itemCount: _logs.length,
+                              itemBuilder: (ctx, index) {
+                                // display newest-first by mapping index
+                                return _buildLogCardIndex(index);
+                              },
+                            ))
+                      : (_serviceRecords.isEmpty
+                          ? const Center(
+                              child: Text('No service records yet',
+                                  style: TextStyle(
+                                      color: kSubTextColor, fontSize: 16)),
+                            )
+                          : ListView.builder(
+                              padding: const EdgeInsets.all(16),
+                              itemCount: _serviceRecords.length,
+                              itemBuilder: (ctx, index) {
+                                return _buildServiceCard(index);
+                              },
+                            )),
+                ),
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off, color: Colors.redAccent, size: 40),
+            const SizedBox(height: 16),
+            const Text('Could not load your data',
+                style: TextStyle(
+                    color: kTextColor,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text(
+              'Check your connection and try again.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: kSubTextColor),
             ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _onRefresh,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kPrimaryColor,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -520,18 +549,49 @@ class _HistoryScreenState extends State<HistoryScreen> {
       final file = result.files.first;
       final content = String.fromCharCodes(
           file.bytes ?? await File(file.path!).readAsBytes());
-      int imported = 0;
-      if (_viewMode == 'service') {
-        imported = await _apiService.importServiceRecordsFromCsv(content);
-      } else {
-        imported = await _apiService.importFuelLogsFromCsv(content);
-      }
+      final importResult = _viewMode == 'service'
+          ? await _apiService.importServiceRecordsFromCsv(content)
+          : await _apiService.importFuelLogsFromCsv(content);
       await _loadData();
       if (mounted) {
+        final summary = importResult.skipped == 0
+            ? 'Imported ${importResult.imported} rows'
+            : 'Imported ${importResult.imported} rows, skipped ${importResult.skipped}'
+                '${importResult.stoppedEarly ? ' (stopped after an upload error)' : ''}';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Imported $imported rows'),
-              backgroundColor: Colors.green),
+            content: Text(summary),
+            backgroundColor:
+                importResult.skipped == 0 ? Colors.green : Colors.orange,
+            duration: const Duration(seconds: 5),
+            action: importResult.skipped == 0
+                ? null
+                : SnackBarAction(
+                    label: 'Details',
+                    textColor: Colors.white,
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        backgroundColor: kCardColor,
+                        title: const Text('Skipped rows',
+                            style: TextStyle(color: kTextColor)),
+                        content: SingleChildScrollView(
+                          child: Text(
+                            importResult.skipReasons.join('\n'),
+                            style: const TextStyle(color: kSubTextColor),
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('Close',
+                                style: TextStyle(color: kPrimaryColor)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
         );
       }
     } catch (e) {
@@ -779,13 +839,20 @@ class __EditLogDialogState extends State<_EditLogDialog> {
 
   void _save() {
     try {
+      final odometer = int.parse(_odometerController.text);
+      final liters = double.parse(_litersController.text);
+      final cost = double.parse(_costController.text);
+      if (odometer < 0) throw const FormatException('Odometer cannot be negative');
+      if (liters <= 0) throw const FormatException('Liters must be greater than 0');
+      if (cost < 0) throw const FormatException('Cost cannot be negative');
+
       final updatedLog = FuelLog(
         id: widget.log.id,
         userId: widget.log.userId,
         date: DateTime.parse(_dateController.text),
-        odometer: int.parse(_odometerController.text),
-        liters: double.parse(_litersController.text),
-        cost: double.parse(_costController.text),
+        odometer: odometer,
+        liters: liters,
+        cost: cost,
         isFull: _isFullTank,
         tag: _tagController.text.isEmpty ? null : _tagController.text,
         index: widget.log.index,
@@ -940,12 +1007,17 @@ class _EditServiceRecordDialogState extends State<_EditServiceRecordDialog> {
   void _save() {
     try {
       final date = DateFormat('yyyy-MM-dd').parse(_dateController.text);
+      final odometer = int.parse(_odometerController.text);
+      final cost = double.parse(_costController.text);
+      if (odometer < 0) throw const FormatException('Odometer cannot be negative');
+      if (cost < 0) throw const FormatException('Cost cannot be negative');
+
       final record = ServiceRecord(
         id: widget.record.id,
         userId: widget.record.userId,
         date: date,
-        odometer: int.parse(_odometerController.text),
-        cost: double.parse(_costController.text),
+        odometer: odometer,
+        cost: cost,
         index: widget.record.index,
         createdAt: widget.record.createdAt,
         updatedAt: DateTime.now().toUtc(),

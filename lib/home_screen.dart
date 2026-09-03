@@ -21,25 +21,33 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
 
   String _daysSinceLastRefuel = "N/A";
-  String _lastMileage = "N/A";
-  // Page controller and index for mileage PageView indicator
+  double? _lastMileageKmPerL;
+  double? _lastRupeesPerKm;
+  // Page controller and index for mileage PageView indicator. The index is
+  // a ValueNotifier (not a State field) so a page swipe only rebuilds the
+  // small dot-indicator row below, not this whole screen.
   late final PageController _mileagePageController;
-  int _mileagePageIndex = 0;
-
-  final String _carImageUrl =
-      'https://cdni.autocarindia.com/Utils/ImageResizer.ashx?n=https://cdni.autocarindia.com/ExtraImages/20230904011632_Nexon_facelift_front.jpg&w=700&c=1';
+  final ValueNotifier<int> _mileagePageIndex = ValueNotifier<int>(0);
 
   @override
   void initState() {
     super.initState();
     _mileagePageController = PageController();
     _fetchData();
+    // Refresh whenever a fuel log is added/updated/deleted from any screen.
+    fuelLogsVersion.addListener(_onExternalChange);
   }
 
   @override
   void dispose() {
     _mileagePageController.dispose();
+    _mileagePageIndex.dispose();
+    fuelLogsVersion.removeListener(_onExternalChange);
     super.dispose();
+  }
+
+  void _onExternalChange() {
+    if (mounted) _fetchData();
   }
 
   // Shared analytics number font size so both tiles look consistent
@@ -56,8 +64,15 @@ class _HomeScreenState extends State<HomeScreen> {
         _calculateSummaryData();
       });
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
       debugPrint("Error fetching data: $e");
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Could not load your data: $e'),
+              backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
@@ -96,10 +111,46 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _confirmDeleteAccount() async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kCardColor,
+        title: const Text('Delete account', style: TextStyle(color: kTextColor)),
+        content: const Text(
+          'This permanently deletes all your fuel logs and service records and signs you out. This cannot be undone.',
+          style: TextStyle(color: kSubTextColor),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: kSubTextColor)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldDelete != true) return;
+    try {
+      await _authService.deleteAccountData();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
   void _calculateSummaryData() {
     if (_fuelLogs.isEmpty) {
       _daysSinceLastRefuel = "N/A";
-      _lastMileage = "N/A";
+      _lastMileageKmPerL = null;
+      _lastRupeesPerKm = null;
       return;
     }
 
@@ -112,16 +163,15 @@ class _HomeScreenState extends State<HomeScreen> {
       final distance = lastLog.odometer - prevLog.odometer;
 
       if (distance > 0 && lastLog.liters > 0) {
-        final mileage = distance / lastLog.liters;
-        final rupeesPerKm = lastLog.cost / distance;
-        // Capitalized Km here as requested
-        _lastMileage =
-            "${mileage.toStringAsFixed(2)} Km/L\n₹${rupeesPerKm.toStringAsFixed(2)}/km";
+        _lastMileageKmPerL = distance / lastLog.liters;
+        _lastRupeesPerKm = lastLog.cost / distance;
       } else {
-        _lastMileage = "N/A";
+        _lastMileageKmPerL = null;
+        _lastRupeesPerKm = null;
       }
     } else {
-      _lastMileage = "N/A";
+      _lastMileageKmPerL = null;
+      _lastRupeesPerKm = null;
     }
   }
 
@@ -154,10 +204,26 @@ class _HomeScreenState extends State<HomeScreen> {
                                     fontWeight: FontWeight.w500,
                                     color: kSubTextColor)),
                           ),
-                          IconButton(
-                            onPressed: _confirmSignOut,
+                          PopupMenuButton<String>(
+                            tooltip: 'Account settings',
                             icon: const Icon(Icons.settings_outlined,
                                 color: kTextColor),
+                            onSelected: (value) {
+                              if (value == 'sign_out') {
+                                _confirmSignOut();
+                              } else if (value == 'delete_account') {
+                                _confirmDeleteAccount();
+                              }
+                            },
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(
+                                  value: 'sign_out', child: Text('Sign out')),
+                              PopupMenuItem(
+                                value: 'delete_account',
+                                child: Text('Delete account',
+                                    style: TextStyle(color: Colors.red)),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -180,8 +246,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(width: 15),
                           Expanded(
                             flex: 1,
-                            child: _buildMileageCard(
-                                _lastMileage, Icons.speed_rounded),
+                            child: _buildMileageCard(_lastMileageKmPerL,
+                                _lastRupeesPerKm, Icons.speed_rounded),
                           ),
                         ],
                       ),
@@ -347,39 +413,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildMileageCard(String value, IconData icon) {
-    String mileageNum = 'N/A';
-    String mileageUnit = '';
-    String rupeesNum = 'N/A';
-    String rupeesUnit = '';
-
-    if (value != 'N/A' && value.contains('\n')) {
-      final parts = value.split('\n');
-      if (parts.isNotEmpty && parts[0].isNotEmpty) {
-        final mileageParts = parts[0].split(' ');
-        if (mileageParts.isNotEmpty) {
-          mileageNum = mileageParts[0];
-          mileageUnit = mileageParts.length > 1
-              ? mileageParts.sublist(1).join(' ')
-              : 'km/L';
-        }
-      }
-      if (parts.length > 1 && parts[1].isNotEmpty) {
-        final rupeesParts = parts[1].split('₹');
-        if (rupeesParts.length > 1) {
-          final amountAndUnit = rupeesParts[1].trim();
-          final unitIndex = amountAndUnit.indexOf('/');
-          if (unitIndex > 0) {
-            rupeesNum = amountAndUnit.substring(0, unitIndex).trim();
-            rupeesUnit = amountAndUnit.substring(unitIndex).trim();
-          } else {
-            rupeesNum = amountAndUnit;
-          }
-        }
-      }
-    } else if (value != 'N/A') {
-      mileageNum = value;
-    }
+  Widget _buildMileageCard(double? mileageKmPerL, double? rupeesPerKm, IconData icon) {
+    final mileageNum =
+        mileageKmPerL == null ? 'N/A' : mileageKmPerL.toStringAsFixed(2);
+    const mileageUnit = 'Km/L';
+    final rupeesNum =
+        rupeesPerKm == null ? 'N/A' : rupeesPerKm.toStringAsFixed(2);
+    const rupeesUnit = '/km';
 
     return SizedBox(
       height: 140,
@@ -406,8 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 84,
                 child: PageView(
                   controller: _mileagePageController,
-                  onPageChanged: (idx) =>
-                      setState(() => _mileagePageIndex = idx),
+                  onPageChanged: (idx) => _mileagePageIndex.value = idx,
                   scrollDirection: Axis.horizontal,
                   children: [
                     // Page 1: Mileage
@@ -473,23 +512,28 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            // Page indicator dots
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(2, (i) {
-                final bool active = _mileagePageIndex == i;
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: active ? 10 : 8,
-                  height: active ? 10 : 8,
-                  decoration: BoxDecoration(
-                    color:
-                        active ? kPrimaryColor : kSubTextColor.withOpacity(0.5),
-                    shape: BoxShape.circle,
-                  ),
-                );
-              }),
+            // Page indicator dots -- scoped to this ValueListenableBuilder
+            // only, so a page swipe doesn't rebuild the whole home screen.
+            ValueListenableBuilder<int>(
+              valueListenable: _mileagePageIndex,
+              builder: (context, currentPage, _) => Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(2, (i) {
+                  final bool active = currentPage == i;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    width: active ? 10 : 8,
+                    height: active ? 10 : 8,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? kPrimaryColor
+                          : kSubTextColor.withOpacity(0.5),
+                      shape: BoxShape.circle,
+                    ),
+                  );
+                }),
+              ),
             ),
           ],
         ),

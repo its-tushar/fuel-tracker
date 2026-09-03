@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'api_service.dart';
 import 'app_config.dart';
 import 'auth_service.dart';
 import 'custom_widgets.dart';
@@ -27,6 +26,13 @@ class _AuthGateState extends State<AuthGate> {
     return StreamBuilder<AuthState>(
       stream: _authService.authStateChanges,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _SyncErrorScreen(
+            error: '${snapshot.error}',
+            onRetry: () => setState(() {}),
+          );
+        }
+
         final session =
             snapshot.data?.session ?? Supabase.instance.client.auth.currentSession;
 
@@ -98,6 +104,33 @@ class _AuthScreenState extends State<AuthScreen> {
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _forgotPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter your email above first')),
+      );
+      return;
+    }
+    try {
+      await _authService.resetPasswordForEmail(email);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Password reset email sent, if that address has an account.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not send reset email: $e'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
@@ -211,6 +244,14 @@ class _AuthScreenState extends State<AuthScreen> {
                         style: const TextStyle(color: kPrimaryColor),
                       ),
                     ),
+                    if (!_isSignUp)
+                      TextButton(
+                        onPressed: _isLoading ? null : _forgotPassword,
+                        child: const Text(
+                          'Forgot password?',
+                          style: TextStyle(color: kSubTextColor),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -247,20 +288,6 @@ class _AuthScreenState extends State<AuthScreen> {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
-      ),
-    );
-  }
-}
-
-class _SyncingScreen extends StatelessWidget {
-  const _SyncingScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: kBackgroundColor,
-      body: Center(
-        child: CircularProgressIndicator(color: kPrimaryColor),
       ),
     );
   }

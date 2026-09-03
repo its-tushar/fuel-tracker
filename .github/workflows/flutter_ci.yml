@@ -1,0 +1,36 @@
+name: Flutter CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  release-config-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail if release build still signs with the debug keystore
+        run: |
+          if grep -q "signingConfig = signingConfigs.debug" android/app/build.gradle && \
+             ! grep -q "hasReleaseKeystore ? signingConfigs.release" android/app/build.gradle; then
+            echo "Release build type is unconditionally signed with the debug keystore." >&2
+            exit 1
+          fi
+      - name: Fail if applicationId is still the template default
+        run: |
+          if grep -q "com.example" android/app/build.gradle; then
+            echo "applicationId/namespace still contains 'com.example' -- must be a real identifier before release." >&2
+            exit 1
+          fi

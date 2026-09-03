@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:csv/csv.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,7 +9,27 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_config.dart';
 import 'transaction_model.dart';
 
+/// Result of a CSV import: how many rows were saved, and why any others
+/// were skipped -- so the UI can tell the user something more useful than
+/// a blanket "Imported N rows" regardless of what actually happened.
+class CsvImportResult {
+  final int imported;
+  final List<String> skipReasons;
+  final bool stoppedEarly;
+
+  const CsvImportResult({
+    required this.imported,
+    required this.skipReasons,
+    this.stoppedEarly = false,
+  });
+
+  int get skipped => skipReasons.length;
+}
+
 final ValueNotifier<int> fuelLogsVersion = ValueNotifier<int>(0);
+final ValueNotifier<int> serviceRecordsVersion = ValueNotifier<int>(0);
+
+const _networkTimeout = Duration(seconds: 15);
 
 class ApiService {
   SupabaseClient get _client {
@@ -37,11 +58,18 @@ class ApiService {
           .select()
           .eq('user_id', _userId)
           .order('date', ascending: false)
-          .order('updated_at', ascending: false) as List<dynamic>?;
+          .order('updated_at', ascending: false)
+          .timeout(_networkTimeout) as List<dynamic>?;
 
-      return (rows ?? [])
-          .map((row) => FuelLog.fromJson(Map<String, dynamic>.from(row)))
-          .toList();
+      final logs = <FuelLog>[];
+      for (final row in rows ?? []) {
+        try {
+          logs.add(FuelLog.fromJson(Map<String, dynamic>.from(row)));
+        } catch (e) {
+          debugPrint('Skipping malformed fuel_logs row: $e');
+        }
+      }
+      return logs;
     } catch (e) {
       throw Exception('Error loading fuel logs from cloud: $e');
     }
@@ -54,11 +82,18 @@ class ApiService {
           .select()
           .eq('user_id', _userId)
           .order('date', ascending: false)
-          .order('updated_at', ascending: false) as List<dynamic>?;
+          .order('updated_at', ascending: false)
+          .timeout(_networkTimeout) as List<dynamic>?;
 
-      return (rows ?? [])
-          .map((row) => ServiceRecord.fromJson(Map<String, dynamic>.from(row)))
-          .toList();
+      final records = <ServiceRecord>[];
+      for (final row in rows ?? []) {
+        try {
+          records.add(ServiceRecord.fromJson(Map<String, dynamic>.from(row)));
+        } catch (e) {
+          debugPrint('Skipping malformed service_records row: $e');
+        }
+      }
+      return records;
     } catch (e) {
       throw Exception('Error loading service records from cloud: $e');
     }
@@ -71,7 +106,10 @@ class ApiService {
         updatedAt: DateTime.now().toUtc(),
       );
 
-      await _client.from('fuel_logs').upsert(logToSave.toSupabaseJson(_userId));
+      await _client
+          .from('fuel_logs')
+          .upsert(logToSave.toSupabaseJson(_userId))
+          .timeout(_networkTimeout);
       fuelLogsVersion.value++;
       return true;
     } catch (e) {
@@ -86,7 +124,10 @@ class ApiService {
         updatedAt: DateTime.now().toUtc(),
       );
 
-      await _client.from('fuel_logs').upsert(logToSave.toSupabaseJson(_userId));
+      await _client
+          .from('fuel_logs')
+          .upsert(logToSave.toSupabaseJson(_userId))
+          .timeout(_networkTimeout);
       fuelLogsVersion.value++;
       return true;
     } catch (e) {
@@ -100,7 +141,8 @@ class ApiService {
           .from('fuel_logs')
           .delete()
           .eq('id', log.id)
-          .eq('user_id', _userId);
+          .eq('user_id', _userId)
+          .timeout(_networkTimeout);
       fuelLogsVersion.value++;
       return true;
     } catch (e) {
@@ -117,7 +159,9 @@ class ApiService {
 
       await _client
           .from('service_records')
-          .upsert(recordToSave.toSupabaseJson(_userId));
+          .upsert(recordToSave.toSupabaseJson(_userId))
+          .timeout(_networkTimeout);
+      serviceRecordsVersion.value++;
       return true;
     } catch (e) {
       throw Exception('Error saving service record: $e');
@@ -133,7 +177,9 @@ class ApiService {
 
       await _client
           .from('service_records')
-          .upsert(recordToSave.toSupabaseJson(_userId));
+          .upsert(recordToSave.toSupabaseJson(_userId))
+          .timeout(_networkTimeout);
+      serviceRecordsVersion.value++;
       return true;
     } catch (e) {
       throw Exception('Error updating service record: $e');
@@ -146,7 +192,9 @@ class ApiService {
           .from('service_records')
           .delete()
           .eq('id', record.id)
-          .eq('user_id', _userId);
+          .eq('user_id', _userId)
+          .timeout(_networkTimeout);
+      serviceRecordsVersion.value++;
       return true;
     } catch (e) {
       throw Exception('Error deleting service record: $e');
@@ -255,73 +303,131 @@ class ApiService {
     }
   }
 
-  Future<int> importFuelLogsFromCsv(String csvContent) async {
-    try {
-      final rows = csvContent.split('\n');
-      if (rows.isEmpty) throw Exception('CSV file is empty');
+  Future<CsvImportResult> importFuelLogsFromCsv(String csvContent) async {
+    final rows = const CsvToListConverter(eol: '\n').convert(csvContent);
+    if (rows.isEmpty) throw Exception('CSV file is empty');
 
-      int importedCount = 0;
-      for (int i = 1; i < rows.length; i++) {
-        final row = rows[i].trim();
-        if (row.isEmpty) continue;
+    // Guard against re-importing rows that are already saved (same file
+    // imported twice, or a retry after a partial failure).
+    final existingKeys = (await getFuelLogs())
+        .map((log) => '${log.date.toIso8601String()}|${log.odometer}')
+        .toSet();
 
-        final cells = row.split(',');
-        if (cells.length < 4) continue;
+    int imported = 0;
+    final skipReasons = <String>[];
+    bool stoppedEarly = false;
 
-        try {
-          final log = FuelLog(
-            date: DateTime.parse(cells[0].trim()),
-            odometer: int.parse(cells[1].trim()),
-            liters: double.parse(cells[2].trim()),
-            cost: double.parse(cells[3].trim()),
-            isFull: cells.length > 4
-                ? (cells[4].trim().toLowerCase() == 'true')
-                : false,
-          );
-          await addFuelLog(log);
-          importedCount++;
-        } catch (e) {
-          debugPrint('Error parsing import row $i: $e');
-          continue;
-        }
+    for (int i = 1; i < rows.length; i++) {
+      final cells = rows[i];
+      if (cells.isEmpty || (cells.length == 1 && cells[0].toString().trim().isEmpty)) {
+        continue;
+      }
+      if (cells.length < 4) {
+        skipReasons.add('Row ${i + 1}: expected at least 4 columns, found ${cells.length}');
+        continue;
       }
 
-      return importedCount;
-    } catch (e) {
-      throw Exception('Error importing fuel logs: $e');
+      FuelLog log;
+      try {
+        final date = DateTime.parse(cells[0].toString().trim());
+        final odometer = int.parse(cells[1].toString().trim());
+        final liters = double.parse(cells[2].toString().trim());
+        final cost = double.parse(cells[3].toString().trim());
+        if (odometer < 0 || liters <= 0 || cost < 0) {
+          skipReasons.add('Row ${i + 1}: odometer must be >= 0, liters > 0, cost >= 0');
+          continue;
+        }
+        final key = '${date.toIso8601String()}|$odometer';
+        if (existingKeys.contains(key)) {
+          skipReasons.add('Row ${i + 1}: duplicate of an existing log (same date & odometer), skipped');
+          continue;
+        }
+        existingKeys.add(key);
+        log = FuelLog(
+          date: date,
+          odometer: odometer,
+          liters: liters,
+          cost: cost,
+          isFull: cells.length > 4
+              ? (cells[4].toString().trim().toLowerCase() == 'true')
+              : false,
+          tag: cells.length > 5 && cells[5].toString().trim().isNotEmpty
+              ? cells[5].toString().trim()
+              : null,
+        );
+      } catch (e) {
+        skipReasons.add('Row ${i + 1}: could not parse -- $e');
+        continue;
+      }
+
+      try {
+        await addFuelLog(log);
+        imported++;
+      } catch (e) {
+        // Distinguish an upload/network failure from a bad row: stop
+        // instead of silently marking every remaining row as skipped.
+        skipReasons.add('Row ${i + 1}: upload failed -- $e');
+        stoppedEarly = true;
+        break;
+      }
     }
+
+    return CsvImportResult(imported: imported, skipReasons: skipReasons, stoppedEarly: stoppedEarly);
   }
 
-  Future<int> importServiceRecordsFromCsv(String csvContent) async {
-    try {
-      final rows = csvContent.split('\n');
-      if (rows.isEmpty) throw Exception('CSV file is empty');
+  Future<CsvImportResult> importServiceRecordsFromCsv(String csvContent) async {
+    final rows = const CsvToListConverter(eol: '\n').convert(csvContent);
+    if (rows.isEmpty) throw Exception('CSV file is empty');
 
-      int importedCount = 0;
-      for (int i = 1; i < rows.length; i++) {
-        final row = rows[i].trim();
-        if (row.isEmpty) continue;
+    final existingKeys = (await getServiceRecords())
+        .map((record) => '${record.date.toIso8601String()}|${record.odometer}')
+        .toSet();
 
-        final cells = row.split(',');
-        if (cells.length < 3) continue;
+    int imported = 0;
+    final skipReasons = <String>[];
+    bool stoppedEarly = false;
 
-        try {
-          final record = ServiceRecord(
-            date: DateTime.parse(cells[0].trim()),
-            odometer: int.parse(cells[1].trim()),
-            cost: double.parse(cells[2].trim()),
-          );
-          await addServiceRecord(record);
-          importedCount++;
-        } catch (e) {
-          debugPrint('Error parsing service import row $i: $e');
-          continue;
-        }
+    for (int i = 1; i < rows.length; i++) {
+      final cells = rows[i];
+      if (cells.isEmpty || (cells.length == 1 && cells[0].toString().trim().isEmpty)) {
+        continue;
+      }
+      if (cells.length < 3) {
+        skipReasons.add('Row ${i + 1}: expected at least 3 columns, found ${cells.length}');
+        continue;
       }
 
-      return importedCount;
-    } catch (e) {
-      throw Exception('Error importing service records: $e');
+      ServiceRecord record;
+      try {
+        final date = DateTime.parse(cells[0].toString().trim());
+        final odometer = int.parse(cells[1].toString().trim());
+        final cost = double.parse(cells[2].toString().trim());
+        if (odometer < 0 || cost < 0) {
+          skipReasons.add('Row ${i + 1}: odometer and cost must not be negative');
+          continue;
+        }
+        final key = '${date.toIso8601String()}|$odometer';
+        if (existingKeys.contains(key)) {
+          skipReasons.add('Row ${i + 1}: duplicate of an existing record (same date & odometer), skipped');
+          continue;
+        }
+        existingKeys.add(key);
+        record = ServiceRecord(date: date, odometer: odometer, cost: cost);
+      } catch (e) {
+        skipReasons.add('Row ${i + 1}: could not parse -- $e');
+        continue;
+      }
+
+      try {
+        await addServiceRecord(record);
+        imported++;
+      } catch (e) {
+        skipReasons.add('Row ${i + 1}: upload failed -- $e');
+        stoppedEarly = true;
+        break;
+      }
     }
+
+    return CsvImportResult(imported: imported, skipReasons: skipReasons, stoppedEarly: stoppedEarly);
   }
 }

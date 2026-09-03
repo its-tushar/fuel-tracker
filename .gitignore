@@ -41,3 +41,15 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local runtime data / user exports -- never commit real personal data.
+# These directories have previously held real fuel/service history and
+# screenshots; keep them out of version control going forward.
+.hive_data/
+.sembast_data/
+export/
+
+# Release signing material -- generate locally, never commit.
+key.properties
+*.jks
+*.keystore

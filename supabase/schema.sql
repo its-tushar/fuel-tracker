@@ -9,7 +9,11 @@ create table if not exists public.fuel_logs (
   tag text,
   sort_index integer not null default 0,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint fuel_logs_odometer_check check (odometer >= 0),
+  constraint fuel_logs_liters_check check (liters > 0),
+  constraint fuel_logs_cost_check check (cost >= 0),
+  constraint fuel_logs_date_check check (date <= now() + interval '1 day')
 );
 
 create table if not exists public.service_records (
@@ -20,8 +24,19 @@ create table if not exists public.service_records (
   cost double precision not null,
   sort_index integer not null default 0,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint service_records_odometer_check check (odometer >= 0),
+  constraint service_records_cost_check check (cost >= 0),
+  constraint service_records_date_check check (date <= now() + interval '1 day')
 );
+
+-- NOTE: these CHECK constraints only apply to rows written AFTER this
+-- migration is run. If any existing rows already violate them (e.g. from
+-- a bad import), running this against a live database will fail with a
+-- constraint-violation error -- clean up bad rows first, or add the
+-- constraints as NOT VALID and VALIDATE separately if downtime must be
+-- avoided. This file is not applied automatically; run it against your
+-- Supabase project (SQL editor or `supabase db push`) yourself.
 
 create index if not exists fuel_logs_user_date_idx
   on public.fuel_logs (user_id, date desc);

@@ -15,17 +15,26 @@ const Color kSubTextColor = Colors.grey;
 class GradientLineChart extends StatelessWidget {
   final List<double> dataPoints;
   final double height;
+  final String? semanticLabel;
 
   const GradientLineChart(
-      {super.key, required this.dataPoints, this.height = 60});
+      {super.key, required this.dataPoints, this.height = 60, this.semanticLabel});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: height,
-      child: CustomPaint(
-        painter: _GradientLineChartPainter(dataPoints),
+    final label = semanticLabel ??
+        (dataPoints.isEmpty
+            ? 'Chart with no data'
+            : 'Chart, values: ${dataPoints.map((v) => v.toStringAsFixed(1)).join(', ')}');
+    return Semantics(
+      label: label,
+      image: true,
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: CustomPaint(
+          painter: _GradientLineChartPainter(dataPoints),
+        ),
       ),
     );
   }
@@ -164,6 +173,9 @@ class BarChart extends StatelessWidget {
   Widget build(BuildContext context) {
     double maxY =
         dataPoints.isEmpty ? 1 : dataPoints.reduce((a, b) => a > b ? a : b);
+    // Avoid dividing by zero (and producing a NaN bar height) when every
+    // value is genuinely zero, e.g. a brand-new account with no spend yet.
+    if (maxY == 0) maxY = 1;
 
     // Calculate responsive layout values
     // screen width available if needed for responsive calculations
@@ -279,30 +291,37 @@ class CustomBottomNavigationBar extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _buildNavItem(Icons.home, 0),
-          _buildNavItem(Icons.analytics, 1),
-          _buildNavItem(Icons.build, 2),
-          _buildNavItem(Icons.history, 3),
+          _buildNavItem(Icons.home, 0, 'Home'),
+          _buildNavItem(Icons.analytics, 1, 'Analysis'),
+          _buildNavItem(Icons.build, 2, 'Service'),
+          _buildNavItem(Icons.history, 3, 'History'),
         ],
       ),
     );
   }
 
-  Widget _buildNavItem(IconData icon, int index) {
-    return GestureDetector(
-      onTap: () => onItemTapped(index),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: selectedIndex == index
-              ? kPrimaryColor.withOpacity(0.1)
-              : Colors.transparent,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          icon,
-          color: selectedIndex == index ? kPrimaryColor : kSubTextColor,
-          size: 28,
+  Widget _buildNavItem(IconData icon, int index, String label) {
+    final selected = selectedIndex == index;
+    return Semantics(
+      label: label,
+      button: true,
+      selected: selected,
+      child: Tooltip(
+        message: label,
+        child: GestureDetector(
+          onTap: () => onItemTapped(index),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: selected ? kPrimaryColor.withOpacity(0.1) : Colors.transparent,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              color: selected ? kPrimaryColor : kSubTextColor,
+              size: 28,
+            ),
+          ),
         ),
       ),
     );

@@ -53,6 +53,28 @@ class AuthService {
     await _client.auth.signOut();
   }
 
+  Future<void> resetPasswordForEmail(String email) async {
+    _ensureConfigured();
+    await _client.auth.resetPasswordForEmail(email.trim());
+  }
+
+  /// Deletes the signed-in user's own fuel/service rows (RLS already scopes
+  /// these to the caller, so no elevated privileges are needed for this
+  /// part) and signs them out. This does NOT delete the underlying
+  /// auth.users record -- Supabase's client-side publishable key cannot do
+  /// that. Deploy the Edge Function in supabase/functions/delete-account/
+  /// (which uses the service-role key server-side) and call it here via
+  /// `_client.functions.invoke('delete-account')` once that's deployed to
+  /// complete full account erasure.
+  Future<void> deleteAccountData() async {
+    _ensureConfigured();
+    final userId = currentUser?.id;
+    if (userId == null) return;
+    await _client.from('fuel_logs').delete().eq('user_id', userId);
+    await _client.from('service_records').delete().eq('user_id', userId);
+    await signOut();
+  }
+
   void _ensureConfigured() {
     if (!isConfigured) {
       throw StateError(

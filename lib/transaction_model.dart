@@ -31,66 +31,43 @@ class FuelLog {
         createdAt = createdAt ?? DateTime.now().toUtc(),
         updatedAt = updatedAt ?? DateTime.now().toUtc();
 
-  // Flexible factory that accepts either a list (row-based) or a map (keyed JSON)
-  factory FuelLog.fromJson(dynamic json) {
-    // Row format: [Date, Odometer, Liters, Cost, FullTank, Tag]
-    if (json is List) {
-      return FuelLog(
-        id: json.length > 7 && json[7]?.toString().isNotEmpty == true
-            ? json[7].toString()
-            : null,
-        date: DateTime.parse(json[0].toString()),
-        odometer: int.parse(json[1].toString()),
-        liters: double.parse(json[2].toString()),
-        cost: double.parse(json[3].toString()),
-        isFull: json[4].toString().toLowerCase() == 'true',
-        tag: json.length > 5 && json[5]?.toString().isNotEmpty == true ? json[5].toString() : null,
-        index: json.length > 6 ? int.parse(json[6].toString()) : 0,
-      );
+  // Parses a Supabase `fuel_logs` row (snake_case keys, see supabase/schema.sql).
+  factory FuelLog.fromJson(Map<String, dynamic> json) {
+    final dateVal = json['date'];
+    final odometerVal = json['odometer'];
+    final litersVal = json['liters'];
+    final costVal = json['cost'];
+    if (dateVal == null || odometerVal == null || litersVal == null || costVal == null) {
+      throw FormatException('FuelLog row is missing a required field: $json');
     }
 
-    // Map format: { 'date': ..., 'odometer': ..., ... }
-    if (json is Map) {
-      final dateVal = json['date'] ??
-          json['Date'] ??
-          json['timestamp'] ??
-          json['Timestamp'];
-      final odometerVal =
-          json['odometer'] ?? json['Odometer'] ?? json['odometer_km'];
-      final litersVal = json['liters'] ?? json['Liters'] ?? json['fuel_liters'];
-      final costVal = json['cost'] ?? json['Cost'] ?? json['amount'];
-      final isFullVal = json['isFull'] ?? json['is_full'] ?? json['FullTank'];
-      final tagVal = json['tag'] ?? json['Tag'];
-      final indexVal = json['index'] ?? json['sort_index'] ?? json['Index'] ?? 0;
-      final idVal = json['id'] ?? json['Id'];
-      final userIdVal = json['userId'] ?? json['user_id'];
-      final createdAtVal = json['createdAt'] ?? json['created_at'];
-      final updatedAtVal = json['updatedAt'] ?? json['updated_at'];
+    final idVal = json['id'];
+    final userIdVal = json['user_id'];
+    final tagVal = json['tag'];
+    final indexVal = json['sort_index'];
+    final createdAtVal = json['created_at'];
+    final updatedAtVal = json['updated_at'];
 
-      return FuelLog(
-        id: idVal?.toString().isNotEmpty == true ? idVal.toString() : null,
-        userId:
-            userIdVal?.toString().isNotEmpty == true ? userIdVal.toString() : null,
-        date: DateTime.parse(dateVal.toString()),
-        odometer: int.parse(odometerVal.toString()),
-        liters: double.parse(litersVal.toString()),
-        cost: double.parse(costVal.toString()),
-        isFull: isFullVal.toString().toLowerCase() == 'true',
-        tag: tagVal?.toString().isNotEmpty == true ? tagVal.toString() : null,
-        index: int.parse(indexVal.toString()),
-        createdAt: createdAtVal == null
-            ? null
-            : DateTime.parse(createdAtVal.toString()).toUtc(),
-        updatedAt: updatedAtVal == null
-            ? null
-            : DateTime.parse(updatedAtVal.toString()).toUtc(),
-      );
-    }
-
-    throw Exception('Unsupported FuelLog json format: ${json.runtimeType}');
+    return FuelLog(
+      id: idVal?.toString().isNotEmpty == true ? idVal.toString() : null,
+      userId: userIdVal?.toString().isNotEmpty == true ? userIdVal.toString() : null,
+      date: DateTime.parse(dateVal.toString()),
+      odometer: int.parse(odometerVal.toString()),
+      liters: double.parse(litersVal.toString()),
+      cost: double.parse(costVal.toString()),
+      isFull: json['is_full'].toString().toLowerCase() == 'true',
+      tag: tagVal?.toString().isNotEmpty == true ? tagVal.toString() : null,
+      index: indexVal == null ? 0 : int.parse(indexVal.toString()),
+      createdAt: createdAtVal == null
+          ? null
+          : DateTime.parse(createdAtVal.toString()).toUtc(),
+      updatedAt: updatedAtVal == null
+          ? null
+          : DateTime.parse(updatedAtVal.toString()).toUtc(),
+    );
   }
 
-  // Method to convert FuelLog to JSON (for sending to Google Sheets)
+  // Used for local JSON/CSV export -- not the shape sent to Supabase (see toSupabaseJson).
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -173,37 +150,35 @@ class ServiceRecord {
         createdAt = createdAt ?? DateTime.now().toUtc(),
         updatedAt = updatedAt ?? DateTime.now().toUtc();
 
-  factory ServiceRecord.fromJson(dynamic json) {
-    if (json is Map) {
-      final idVal = json['id'] ?? json['Id'];
-      final userIdVal = json['userId'] ?? json['user_id'];
-      final createdAtVal = json['createdAt'] ?? json['created_at'];
-      final updatedAtVal = json['updatedAt'] ?? json['updated_at'];
-
-      return ServiceRecord(
-        id: idVal?.toString().isNotEmpty == true ? idVal.toString() : null,
-        userId:
-            userIdVal?.toString().isNotEmpty == true ? userIdVal.toString() : null,
-        date: DateTime.parse(json['date'] ?? json['Date'] ?? ''),
-        odometer: int.parse(json['odometer']?.toString() ??
-            json['Odometer']?.toString() ??
-            '0'),
-        cost: double.parse(
-            json['cost']?.toString() ?? json['Cost']?.toString() ?? '0'),
-        index: int.parse(json['index']?.toString() ??
-            json['sort_index']?.toString() ??
-            json['Index']?.toString() ??
-            '0'),
-        createdAt: createdAtVal == null
-            ? null
-            : DateTime.parse(createdAtVal.toString()).toUtc(),
-        updatedAt: updatedAtVal == null
-            ? null
-            : DateTime.parse(updatedAtVal.toString()).toUtc(),
-      );
+  // Parses a Supabase `service_records` row (snake_case keys, see supabase/schema.sql).
+  factory ServiceRecord.fromJson(Map<String, dynamic> json) {
+    final dateVal = json['date'];
+    final odometerVal = json['odometer'];
+    final costVal = json['cost'];
+    if (dateVal == null || odometerVal == null || costVal == null) {
+      throw FormatException('ServiceRecord row is missing a required field: $json');
     }
-    throw Exception(
-        'Unsupported ServiceRecord json format: ${json.runtimeType}');
+
+    final idVal = json['id'];
+    final userIdVal = json['user_id'];
+    final indexVal = json['sort_index'];
+    final createdAtVal = json['created_at'];
+    final updatedAtVal = json['updated_at'];
+
+    return ServiceRecord(
+      id: idVal?.toString().isNotEmpty == true ? idVal.toString() : null,
+      userId: userIdVal?.toString().isNotEmpty == true ? userIdVal.toString() : null,
+      date: DateTime.parse(dateVal.toString()),
+      odometer: int.parse(odometerVal.toString()),
+      cost: double.parse(costVal.toString()),
+      index: indexVal == null ? 0 : int.parse(indexVal.toString()),
+      createdAt: createdAtVal == null
+          ? null
+          : DateTime.parse(createdAtVal.toString()).toUtc(),
+      updatedAt: updatedAtVal == null
+          ? null
+          : DateTime.parse(updatedAtVal.toString()).toUtc(),
+    );
   }
 
   Map<String, dynamic> toJson() {

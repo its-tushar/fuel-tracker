@@ -1,4 +1,4 @@
-package com.example.fuel_tracker
+package com.tushar.fueltracker
 
 import io.flutter.embedding.android.FlutterActivity
 

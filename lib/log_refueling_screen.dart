@@ -137,22 +137,33 @@ class _LogRefuelingScreenState extends State<LogRefuelingScreen> {
               _buildDateField(),
               const SizedBox(height: 15),
               _buildInputField(
-                  _odometerController, "Odometer Reading", Icons.speed),
+                _odometerController,
+                "Odometer Reading",
+                Icons.speed,
+                validator: _validatePositiveInt,
+              ),
               const SizedBox(height: 15),
               Row(
                 children: [
                   Expanded(
                       child: _buildInputField(_litersController, "Liters",
-                          Icons.local_gas_station)),
+                          Icons.local_gas_station,
+                          validator: _validatePositiveNumber)),
                   const SizedBox(width: 15),
                   Expanded(
                       child: _buildInputField(
-                          _costController, "Total Cost", Icons.currency_rupee)),
+                          _costController, "Total Cost", Icons.currency_rupee,
+                          validator: _validateNonNegativeNumber)),
                 ],
               ),
               const SizedBox(height: 15),
               _buildInputField(
-                  _tagController, "Add Tag (Optional)", Icons.local_offer),
+                _tagController,
+                "Add Tag (Optional)",
+                Icons.local_offer,
+                keyboardType: TextInputType.text,
+                validator: null,
+              ),
               const SizedBox(height: 15),
               SwitchListTile(
                 title: const Text("Full Tank?",
@@ -215,11 +226,16 @@ class _LogRefuelingScreenState extends State<LogRefuelingScreen> {
   }
 
   Widget _buildInputField(
-      TextEditingController controller, String label, IconData icon) {
+    TextEditingController controller,
+    String label,
+    IconData icon, {
+    TextInputType keyboardType = TextInputType.number,
+    String? Function(String?)? validator,
+  }) {
     return TextFormField(
       controller: controller,
       style: const TextStyle(color: kTextColor),
-      keyboardType: TextInputType.number,
+      keyboardType: keyboardType,
       decoration: InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(color: kSubTextColor),
@@ -232,11 +248,31 @@ class _LogRefuelingScreenState extends State<LogRefuelingScreen> {
         contentPadding:
             const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
       ),
-      validator: (value) {
-        if (value == null || value.isEmpty) return 'Please enter a value';
-        if (double.tryParse(value) == null) return 'Enter a valid number';
-        return null;
-      },
+      validator: validator,
     );
+  }
+
+  static String? _validatePositiveInt(String? value) {
+    if (value == null || value.isEmpty) return 'Please enter a value';
+    final n = int.tryParse(value);
+    if (n == null) return 'Enter a whole number';
+    if (n < 0) return 'Cannot be negative';
+    return null;
+  }
+
+  static String? _validatePositiveNumber(String? value) {
+    if (value == null || value.isEmpty) return 'Please enter a value';
+    final n = double.tryParse(value);
+    if (n == null) return 'Enter a valid number';
+    if (n <= 0) return 'Must be greater than 0';
+    return null;
+  }
+
+  static String? _validateNonNegativeNumber(String? value) {
+    if (value == null || value.isEmpty) return 'Please enter a value';
+    final n = double.tryParse(value);
+    if (n == null) return 'Enter a valid number';
+    if (n < 0) return 'Cannot be negative';
+    return null;
   }
 }
